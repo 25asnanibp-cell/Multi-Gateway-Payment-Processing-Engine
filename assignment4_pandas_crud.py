@@ -4,159 +4,74 @@ import sqlite3
 
 import pandas as pd
 
-
-def create_table(conn):
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS employee (
-            emp_id INTEGER PRIMARY KEY,
-            name TEXT NOT NULL,
-            department TEXT NOT NULL,
-            salary REAL NOT NULL
-        )
-    """)
-    conn.commit()
+conn = sqlite3.connect("employee_pandas.db")
+conn.execute("""CREATE TABLE IF NOT EXISTS employee (
+    emp_id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    department TEXT NOT NULL,
+    salary REAL NOT NULL)""")
 
 
-def read_table(conn):
-    return pd.read_sql("SELECT * FROM employee ORDER BY emp_id", conn)
+def ask(field, check=bool, old=""):
+    while True:
+        # pressing Enter keeps the old value, if there is one
+        value = input(f"{field}: ").strip() or old
+        if check(value):
+            return value
+        print("Invalid input")
 
 
-def save_table(conn, df):
-    # remove the old rows and insert the updated data
+def is_salary(value):
+    try:
+        return 0 <= float(value) < float("inf")
+    except ValueError:
+        return False
+
+
+def save(df):
+    # replace the old rows with the updated data
     with conn:
         conn.execute("DELETE FROM employee")
         df.to_sql("employee", conn, if_exists="append", index=False)
 
 
-def get_id():
-    while True:
-        try:
-            return int(input("Enter employee id: "))
-        except ValueError:
-            print("ID must be a number")
+while True:
+    choice = input("\n1.Add 2.View 3.Search 4.Update 5.Delete 6.Exit: ").strip()
+    df = pd.read_sql("SELECT * FROM employee ORDER BY emp_id", conn)
 
+    if choice == "6":
+        break
+    elif choice == "2":
+        print("No records found" if df.empty else df.to_string(index=False))
+    elif choice in ["1", "3", "4", "5"]:
+        emp_id = int(ask("Employee ID", str.isdecimal))
+        row = df["emp_id"] == emp_id  # True for the matching employee
 
-def get_text(message):
-    text = input(message).strip()
-    while text == "":
-        print("This cannot be empty")
-        text = input(message).strip()
-    return text
-
-
-def get_salary(message, can_skip=False):
-    while True:
-        value = input(message).strip()
-        if value == "" and can_skip:
-            return None
-        try:
-            salary = float(value)
-            if 0 <= salary < float("inf"):
-                return salary
-        except ValueError:
-            pass
-        print("Enter a valid salary")
-
-
-def add_employee(conn):
-    emp_id = get_id()
-    if emp_id in read_table(conn)["emp_id"].values:
-        print("This ID already exists")
-        return
-
-    new_emp = pd.DataFrame([{
-        "emp_id": emp_id,
-        "name": get_text("Enter name: "),
-        "department": get_text("Enter department: "),
-        "salary": get_salary("Enter salary: ")
-    }])
-    new_emp.to_sql("employee", conn, if_exists="append", index=False)
-    print("Employee added")
-
-
-def view_employees(conn):
-    df = read_table(conn)
-    if df.empty:
-        print("No records found")
-    else:
-        print(df.to_string(index=False))
-
-
-def search_employee(conn):
-    df = read_table(conn)
-    result = df[df["emp_id"] == get_id()]
-    if result.empty:
-        print("Employee not found")
-    else:
-        print(result.to_string(index=False))
-
-
-def update_employee(conn):
-    df = read_table(conn)
-    emp_id = get_id()
-    if emp_id not in df["emp_id"].values:
-        print("Employee not found")
-        return
-
-    print("Press Enter to keep the old value")
-    name = input("Enter new name: ").strip()
-    department = input("Enter new department: ").strip()
-    salary = get_salary("Enter new salary: ", can_skip=True)
-
-    row = df["emp_id"] == emp_id
-    if name:
-        df.loc[row, "name"] = name
-    if department:
-        df.loc[row, "department"] = department
-    if salary is not None:
-        df.loc[row, "salary"] = salary
-
-    save_table(conn, df)
-    print("Employee updated")
-
-
-def delete_employee(conn):
-    df = read_table(conn)
-    emp_id = get_id()
-    if emp_id not in df["emp_id"].values:
-        print("Employee not found")
-        return
-
-    save_table(conn, df[df["emp_id"] != emp_id])
-    print("Employee deleted")
-
-
-def main():
-    conn = sqlite3.connect("employee_pandas.db")
-    create_table(conn)
-
-    while True:
-        print("\n--- Employee Menu (Pandas) ---")
-        print("1. Add")
-        print("2. View all")
-        print("3. Search")
-        print("4. Update")
-        print("5. Delete")
-        print("6. Exit")
-        choice = input("Enter your choice: ").strip()
-
-        if choice == "1":
-            add_employee(conn)
-        elif choice == "2":
-            view_employees(conn)
+        if choice == "1" and row.any():
+            print("This ID already exists")
+        elif choice == "1":
+            new_emp = {"emp_id": emp_id, "name": ask("Name"),
+                       "department": ask("Department"),
+                       "salary": float(ask("Salary", is_salary))}
+            pd.DataFrame([new_emp]).to_sql(
+                "employee", conn, if_exists="append", index=False)
+            print("Employee added")
+        elif not row.any():
+            print("Employee not found")
         elif choice == "3":
-            search_employee(conn)
+            print(df[row].to_string(index=False))
         elif choice == "4":
-            update_employee(conn)
-        elif choice == "5":
-            delete_employee(conn)
-        elif choice == "6":
-            conn.close()
-            print("Thank you")
-            break
+            print("Press Enter to keep the old value")
+            old = df[row].iloc[0]
+            df.loc[row, "name"] = ask("Name", old=old["name"])
+            df.loc[row, "department"] = ask("Department", old=old["department"])
+            df.loc[row, "salary"] = float(ask("Salary", is_salary, old["salary"]))
+            save(df)
+            print("Employee updated")
         else:
-            print("Invalid choice")
+            save(df[~row])
+            print("Employee deleted")
+    else:
+        print("Invalid choice")
 
-
-if __name__ == "__main__":
-    main()
+conn.close()
