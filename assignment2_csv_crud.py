@@ -1,4 +1,4 @@
-# Assignment 2: Employee CRUD operations using a CSV file
+# Assignment 2: Employee CRUD operations
 
 import csv
 import os
@@ -21,101 +21,57 @@ def save(employees):
         writer.writerows(employees)
 
 
-def find(employees, emp_id):
-    for emp in employees:
-        if int(emp["emp_id"]) == emp_id:
-            return emp
-    return None
-
-
-def get_id():
-    while True:
-        try:
-            return int(input("Employee ID: "))
-        except ValueError:
-            print("ID must be a number")
-
-
-def get_text(field, old=""):
+def ask(field, check=bool, old=""):
     while True:
         # pressing Enter keeps the old value, if there is one
         value = input(f"{field}: ").strip() or old
-        if value:
+        if check(value):
             return value
-        print("This cannot be empty")
+        print("Invalid input")
 
 
-def get_salary(old=""):
-    while True:
-        value = input("Salary: ").strip() or old
-        try:
-            if 0 <= float(value) < float("inf"):
-                return float(value)
-        except ValueError:
-            pass
-        print("Enter a valid salary")
+def is_salary(value):
+    try:
+        return 0 <= float(value) < float("inf")
+    except ValueError:
+        return False
 
 
-def show(emp):
-    print(" | ".join(f"{key}: {emp[key]}" for key in COLUMNS))
+save(load())  # creates the file on the first run
 
+while True:
+    choice = input("\n1.Add 2.View 3.Search 4.Update 5.Delete 6.Exit: ").strip()
+    employees = load()
 
-def main():
-    save(load())  # creates the file on the first run
+    if choice == "6":
+        break
+    elif choice == "2":
+        print(*employees or ["No records found"], sep="\n")
+    elif choice in ["1", "3", "4", "5"]:
+        emp_id = str(int(ask("Employee ID", str.isdecimal)))
+        emp = next((e for e in employees if e["emp_id"] == emp_id), None)
 
-    while True:
-        print("\n1.Add  2.View all  3.Search  4.Update  5.Delete  6.Exit")
-        choice = input("Choice: ").strip()
-
-        if choice == "6":
-            print("Thank you")
-            break
-
-        if choice not in ["1", "2", "3", "4", "5"]:
-            print("Invalid choice")
-            continue
-
-        employees = load()
-
-        if choice == "2":
-            if not employees:
-                print("No records found")
-            for emp in employees:
-                show(emp)
-            continue
-
-        emp_id = get_id()
-        emp = find(employees, emp_id)
-
-        if choice == "1":
-            if emp:
-                print("This ID already exists")
-                continue
-            employees.append({"emp_id": emp_id, "name": get_text("Name"),
-                              "department": get_text("Department"),
-                              "salary": get_salary()})
-            save(employees)
+        if choice == "1" and emp:
+            print("This ID already exists")
+        elif choice == "1":
+            employees.append({"emp_id": emp_id, "name": ask("Name"),
+                              "department": ask("Department"),
+                              "salary": ask("Salary", is_salary)})
             print("Employee added")
-
         elif not emp:
             print("Employee not found")
-
         elif choice == "3":
-            show(emp)
-
+            print(emp)
         elif choice == "4":
             print("Press Enter to keep the old value")
-            emp["name"] = get_text("Name", emp["name"])
-            emp["department"] = get_text("Department", emp["department"])
-            emp["salary"] = get_salary(emp["salary"])
-            save(employees)
+            emp["name"] = ask("Name", old=emp["name"])
+            emp["department"] = ask("Department", old=emp["department"])
+            emp["salary"] = ask("Salary", is_salary, emp["salary"])
             print("Employee updated")
-
-        elif choice == "5":
+        else:
             employees.remove(emp)
-            save(employees)
             print("Employee deleted")
 
-
-if __name__ == "__main__":
-    main()
+        save(employees)
+    else:
+        print("Invalid choice")
